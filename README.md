@@ -1,0 +1,54 @@
+# Notion Desk Widget
+
+A small desktop widget for Windows 11 that shows your open Notion tasks and debts.
+
+## Install
+
+1. Run `dist\Notion Desk Widget Setup 1.0.0.exe`.
+2. The installer isn't code-signed, so Windows SmartScreen may say "Windows protected your PC". Click **More info → Run anyway**.
+3. Choose a folder (or keep the default) and finish.
+4. On first start a **Connect to Notion** window asks for your secret. Paste your Notion connection's *Internal Integration Secret* and click **Save**.
+
+The widget appears at the top-right of the screen. It has no taskbar button: use its tick-box icon in the system tray (Show / Refresh / Quit). If you don't see the icon, click the **^** arrow next to the clock; you can drag the icon onto the taskbar to keep it visible.
+
+## Getting it back
+
+- **On the desktop** (⤓ in the header): it sits on the wallpaper, behind your apps. Minimise your apps or swipe down with three fingers (Win+D) and it's there.
+- **Over your apps:** click the tray icon (or tray icon → **Show**). It stays on top of every app until you press ⤓.
+- **Minimize** (⋯ menu or tray menu) hides it until you click the tray icon. **Quit** closes it.
+- **After Quit:** open **Start**, type **Notion Desk Widget** and press Enter. With **⋯ → Start with Windows** on, it also starts by itself when you sign in.
+
+Your Notion connection must have access to the **Tasks** and **Accounts** databases, with *Read content* and *Update content* turned on.
+
+## Using it
+
+- **All · Tasks · Debts** switch the list. The widget remembers the last one.
+- Click the round button next to a task to mark it done. You have 7 seconds to click **Undo**.
+- Click a name to open it in Notion (in the app if it's installed, otherwise in the browser).
+- **↻** refreshes now. The widget also refreshes every 5 minutes and when the PC wakes up.
+- Drag the widget by its header. Resize it from its edges.
+- **⋯ → Transparency** has four presets: **Low** and **Medium** blur what's behind; **High** and **Transparent** don't blur, so you can see through them (without blur and below 50 %, letters get a soft glow so they stay readable). **Custom…** opens a slider (0–100 % opacity) and a **Blur background** switch.
+- **⋯** also has: snap to a corner, start with Windows, change token, refresh and quit.
+
+## Change the Notion token
+
+Click **⋯ → Change Notion token…**, paste the new secret and click **Save**. The secret is stored encrypted for your Windows user only (Windows DPAPI). It is never saved as plain text.
+
+## Uninstall
+
+1. Optional: first untick **⋯ → Start with Windows**.
+2. Open **Settings → Apps → Installed apps**, find **Notion Desk Widget**, then **⋯ → Uninstall**.
+3. To also remove your saved settings and encrypted token, delete this folder:
+   `%APPDATA%\Notion Desk Widget`
+
+## For developers
+
+```powershell
+npm install
+npm start            # run the widget
+npm run dist         # build the installer into dist\
+```
+
+If `npm run dist` fails with `!include: could not open file`, the project folder's path is too long for the NSIS compiler (over 260 characters). Copy the project to a short folder such as `C:\dev\widget` and build there.
+
+`scripts\test-queries.ps1` checks the two Notion queries and prints the counts. It asks for the token and doesn't save it.

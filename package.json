@@ -1,0 +1,43 @@
+{
+  "name": "notion-desk-widget",
+  "productName": "Notion Desk Widget",
+  "version": "1.0.0",
+  "description": "Desktop widget with open Notion tasks and debts",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test:queries": "node scripts/test-queries.js",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "local.notion.deskwidget",
+    "productName": "Notion Desk Widget",
+    "files": [
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true
+    }
+  },
+  "dependencies": {
+    "koffi": "^3.5.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "koffi@3.5.0": true
+  }
+}

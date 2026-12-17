@@ -1,0 +1,305 @@
+// Main process: windows, tray, menu, settings and all Notion calls.
+const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, powerMonitor, screen, shell, systemPreferences } = require('electron');
+const os = require('os');
+const path = require('path');
+const notion = require('./notion');
+const store = require('./store');
+const win32 = require('./win32');
+
+// Windows 11 is build 22000+; only it supports Electron's acrylic material.
+const IS_WIN11 = process.platform === 'win32' && Number(os.release().split('.')[2]) >= 22000;
+const ICON = path.join(__dirname, '..', 'build', 'icon.png');
+const REFRESH_MS = 5 * 60 * 1000;
+const MARGIN = 16;
+
+// Look = { blur, opacity }: opacity (0-100) is how solid the card's tint is.
+// How the background is drawn:
+//  'acrylic' - Windows 11 acrylic blur (blur on)
+//  'clear'   - transparent window, no blur (blur off, and Windows 10)
+// Electron can't switch acrylic off on a live window, so turning blur on/off
+// recreates the window.
+const materialFor = (s) => (IS_WIN11 && s.blur ? 'acrylic' : 'clear');
+let material;
+
+// Transparency presets in the ⋯ menu.
+const PRESETS = [
+  { label: 'Low', blur: true, opacity: 60 },
+  { label: 'Medium', blur: true, opacity: 20 },
+  { label: 'High', blur: false, opacity: 55 },
+  { label: 'Transparent', blur: false, opacity: 10 },
+];
+
+let widget = null, setup = null, tray = null, timer = null, quitting = false;
+
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => showWidget());
+
+// ---------- Widget window ----------
+
+// inFront: show it above other windows (when the user just acted on it);
+// otherwise show it quietly (at start-up).
+function createWidget(inFront = false) {
+  const s = store.get();
+  const b = s.bounds || cornerBounds('top-right', { width: 340, height: 430 });
+  material = materialFor(s);
+  const win = widget = new BrowserWindow({
+    ...b,
+    minWidth: 280, minHeight: 300,
+    frame: false,
+    resizable: true,
+    title: 'Notion Desk Widget',
+    skipTaskbar: true, // only the tray icon, no taskbar button
+    show: false,
+    icon: ICON,
+    // Blur: a normal (non-transparent) acrylic window, so Windows 11 rounds its
+    // corners itself. No blur: a transparent window; the page draws 22px corners.
+    ...(material === 'acrylic' ? { backgroundMaterial: 'acrylic', backgroundColor: '#00000000' } : { transparent: true }),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.once('did-finish-load', refresh);
+  win.once('ready-to-show', () => {
+    if (inFront) { win.show(); win.focus(); } else win.showInactive();
+    applyPlace();
+  });
+
+  // "Show desktop" (Win+D / three-finger swipe down) minimises every window.
+  // The widget isn't minimised that way: bring it straight back in its place
+  // (on the desktop, or in front). The Minimize menu item hides it instead.
+  win.on('minimize', () => setTimeout(() => {
+    if (win.isDestroyed()) return;
+    win.restore();
+    applyPlace();
+  }, 150));
+
+  // On the desktop: after you click it and then click another window, it goes
+  // back down onto the desktop (instead of floating between apps).
+  win.on('blur', () => { if (store.get().place === 'desktop') setTimeout(applyPlace, 0); });
+
+  // Remember position and size (debounced).
+  let saveT;
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set({ bounds: win.getBounds() }), 400); };
+  win.on('moved', save);
+  win.on('resized', save);
+  // Alt+F4 only hides it; Quit is in
+  // the ⋯ menu and the tray. The tray icon brings it back.
+  win.on('close', (e) => { if (!quitting && widget === win) { e.preventDefault(); win.hide(); } });
+  win.on('closed', () => { if (widget === win) widget = null; });
+}
+
+// Where the widget lives (saved between runs):
+//  'desktop' - on the wallpaper, behind every app (⤓ button)
+//  'front'   - above every app, even when you click them (opened from the tray)
+function applyPlace() {
+  if (!widget || widget.isDestroyed()) return;
+  if (store.get().place === 'front') {
+    widget.setAlwaysOnTop(true, 'floating');
+  } else {
+    widget.setAlwaysOnTop(false);
+    win32.toDesktopLayer(widget);
+  }
+}
+
+// ⤓ button: put the widget on the desktop.
+function toDesktop() {
+  store.set({ place: 'desktop' });
+  applyPlace();
+}
+
+// Save a new look; recreate the window only if blur was switched on/off.
+function setLook(look) {
+  const blur = !!look.blur;
+  const opacity = Math.max(0, Math.min(100, Math.round(Number(look.opacity) || 0)));
+  store.set({ blur, opacity });
+  if (materialFor(store.get()) === material) return pushSettings();
+  const old = widget;
+  createWidget(true);
+  if (look.reopen) widget.webContents.once('did-finish-load', () => send('open-look'));
+  old.destroy();
+}
+
+// Tray icon / second launch: bring the widget in front of every app.
+function showWidget() {
+  store.set({ place: 'front' });
+  if (!widget || widget.isDestroyed()) return createWidget(true);
+  if (widget.isMinimized()) widget.restore();
+  widget.show();
+  applyPlace();
+  widget.focus();
+}
+
+// Minimize (⋯ menu / tray menu): hide until the tray icon is clicked.
+function minimizeWidget() {
+  if (widget && !widget.isDestroyed()) widget.hide();
+}
+
+// Bounds for a corner of the display the widget is on.
+function cornerBounds(corner, size) {
+  const disp = widget ? screen.getDisplayMatching(widget.getBounds()) : screen.getPrimaryDisplay();
+  const wa = disp.workArea;
+  const x = wa.x + wa.width - size.width - MARGIN;
+  const y = corner === 'top-right' ? wa.y + MARGIN : wa.y + wa.height - size.height - MARGIN;
+  return { x, y, width: size.width, height: size.height };
+}
+
+function snap(corner) {
+  const { width, height } = widget.getBounds();
+  widget.setBounds(cornerBounds(corner, { width, height }));
+  store.set({ bounds: widget.getBounds() });
+}
+
+function send(channel, payload) {
+  if (widget && !widget.isDestroyed()) widget.webContents.send(channel, payload);
+}
+
+// Settings the renderer needs to draw itself.
+const viewSettings = () => {
+  const s = store.get();
+  return { tab: s.tab, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
+};
+
+// ---------- Data ----------
+
+let loading = false;
+async function refresh() {
+  const token = await store.getToken();
+  if (!token) return openSetup();
+  if (loading) return;
+  loading = true;
+  send('loading', true);
+  try {
+    const [tasks, debts] = await Promise.all([notion.getTasks(token), notion.getDebts(token)]);
+    send('data', { tasks, debts, updated: Date.now() });
+  } catch (e) {
+    send('error', { code: e.code || 'api', message: e.message });
+  } finally {
+    loading = false;
+    send('loading', false);
+  }
+}
+
+// Pending "complete" calls, so an Undo waits for its Done to land first.
+const pending = new Map();
+
+ipcMain.handle('complete-task', async (_e, id) => {
+  const p = notion.completeTask(await store.getToken(), id);
+  pending.set(id, p);
+  try { await p; return { ok: true }; }
+  catch (e) { return { ok: false, message: e.message }; }
+  finally { if (pending.get(id) === p) pending.delete(id); }
+});
+
+ipcMain.handle('undo-task', async (_e, id, status) => {
+  try {
+    await pending.get(id)?.catch(() => {});
+    await notion.reopenTask(await store.getToken(), id, status === 'Done' ? 'To do' : status);
+    refresh();
+    return { ok: true };
+  } catch (e) { return { ok: false, message: e.message }; }
+});
+
+// Open a Notion page in the desktop app if installed, else the browser.
+ipcMain.on('open-page', (_e, url) => {
+  if (!/^https:\/\/(www\.|app\.)?notion\.(so|com)\//.test(url)) return;
+  const hasApp = !!app.getApplicationNameForProtocol('notion://');
+  shell.openExternal(hasApp ? url.replace(/^https:/, 'notion:') : url);
+});
+
+ipcMain.handle('settings', () => viewSettings());
+ipcMain.on('set-tab', (_e, tab) => store.set({ tab }));
+ipcMain.on('refresh', () => refresh());
+ipcMain.on('menu', () => buildMenu().popup({ window: widget }));
+ipcMain.on('set-look', (_e, look) => setLook(look));
+ipcMain.on('to-desktop', () => toDesktop());
+
+// ---------- ⋯ menu and tray ----------
+
+function buildMenu() {
+  const s = store.get();
+  return Menu.buildFromTemplate([
+    { label: 'Transparency', submenu: [
+      ...PRESETS.map((p) => ({
+        label: p.label, type: 'radio', checked: s.blur === p.blur && s.opacity === p.opacity,
+        click: () => setLook(p),
+      })),
+      { type: 'separator' },
+      { label: 'Custom…', click: () => send('open-look') }, // slider panel in the widget
+    ] },
+    { label: 'Snap to top-right', click: () => snap('top-right') },
+    { label: 'Snap to bottom-right', click: () => snap('bottom-right') },
+    { type: 'separator' },
+    { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
+      click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
+    { label: 'Change Notion token…', click: openSetup },
+    { label: 'Refresh', click: refresh },
+    { type: 'separator' },
+    { label: 'Minimize', click: minimizeWidget },
+    { label: 'Quit', click: () => app.quit() },
+  ]);
+}
+
+const pushSettings = () => send('settings', viewSettings());
+
+function createTray() {
+  // Tray icon: an .ico with every size, drawn sharp for each (see scripts/make-icon.js).
+  tray = new Tray(path.join(__dirname, 'tray', 'tray.ico'));
+  tray.setToolTip('Notion Desk Widget');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Show', click: showWidget },
+    { label: 'Minimize', click: minimizeWidget },
+    { label: 'Refresh', click: refresh },
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ]));
+  tray.on('click', showWidget);
+}
+
+// ---------- First-run / change-token window ----------
+
+function openSetup() {
+  if (setup) return setup.focus();
+  setup = new BrowserWindow({
+    width: 420, height: 300, resizable: false, maximizable: false, minimizable: false,
+    title: 'Notion token', icon: ICON, autoHideMenuBar: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  setup.loadFile(path.join(__dirname, 'renderer', 'setup.html'));
+  setup.on('closed', async () => {
+    setup = null;
+    if (!(await store.getToken())) app.quit(); // nothing to show without a token
+  });
+}
+
+// Check the token with Notion, then store it encrypted.
+ipcMain.handle('save-token', async (_e, token) => {
+  token = String(token || '').trim();
+  if (!token) return { ok: false, message: 'Paste your integration secret.' };
+  try {
+    await notion.checkToken(token);
+    await store.setToken(token);
+    setup?.close();
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e.code === 'auth' ? 'Notion rejected this secret. Copy it again from your connection page.' : e.message };
+  }
+});
+
+// ---------- Start ----------
+
+app.whenReady().then(() => {
+  createWidget();
+  createTray();
+  // On the desktop: follow the desktop whenever the active window changes
+  // (Show desktop lifts the desktop above all apps; restoring puts it back).
+  // (Not when the widget itself became active: it stays up until you click away.)
+  win32.onActiveWindowChange((active) => {
+    if (store.get().place === 'desktop' && widget?.isVisible() && active !== win32.hwndOf(widget)) applyPlace();
+  });
+  timer = setInterval(refresh, REFRESH_MS);
+  powerMonitor.on('resume', () => setTimeout(refresh, 5000)); // give Wi-Fi a moment after wake
+  systemPreferences.on?.('accent-color-changed', pushSettings);
+});
+
+app.on('window-all-closed', (e) => e.preventDefault?.()); // keep running in the tray
+app.on('before-quit', () => { quitting = true; clearInterval(timer); });

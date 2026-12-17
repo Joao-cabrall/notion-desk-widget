@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Notion Desk Widget</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <header class="head">
+      <img class="logo" src="logo.png" alt="">
+      <div class="titles">
+        <h1 id="title">All</h1>
+        <p id="today"></p>
+      </div>
+      <button id="refresh" class="icon" title="Refresh" aria-label="Refresh">↻</button>
+      <button id="desk" class="icon" title="Send to desktop" aria-label="Send to desktop">⤓</button>
+      <button id="more" class="icon" title="Settings" aria-label="Settings">⋯</button>
+    </header>
+
+    <nav class="seg" role="tablist">
+      <button data-tab="all" role="tab">All</button>
+      <button data-tab="tasks" role="tab">Tasks</button>
+      <button data-tab="debts" role="tab">Debts</button>
+    </nav>
+
+    <div id="error" class="error" hidden>
+      <span id="error-msg"></span>
+      <button id="retry">Retry</button>
+    </div>
+
+    <ul id="list" class="list"></ul>
+    <p id="empty" class="empty" hidden>Nothing open 🎉</p>
+
+    <footer id="updated" class="foot"></footer>
+
+    <!-- Custom transparency (⋯ → Transparency → Custom…) -->
+    <div id="look" class="look" hidden>
+      <div class="look-row">
+        <span>Opacity</span>
+        <span id="look-val"></span>
+      </div>
+      <input id="look-opacity" type="range" min="0" max="100" step="1">
+      <label id="look-blur-row" class="look-row">
+        <span>Blur background</span>
+        <input id="look-blur" type="checkbox">
+      </label>
+      <button id="look-done">Done</button>
+    </div>
+
+    <div id="toast" class="toast" hidden>
+      <span>Task completed</span>
+      <button id="undo">Undo</button>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+// The only bridge between the pages and the main process.
+// No token ever crosses it towards the page (only towards main, on setup).
+const { contextBridge, ipcRenderer } = require('electron');
+
+const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, v) => fn(v));
+
+contextBridge.exposeInMainWorld('api', {
+  settings: () => ipcRenderer.invoke('settings'),
+  setTab: (tab) => ipcRenderer.send('set-tab', tab),
+  refresh: () => ipcRenderer.send('refresh'),
+  menu: () => ipcRenderer.send('menu'),
+  toDesktop: () => ipcRenderer.send('to-desktop'),
+  setLook: (look) => ipcRenderer.send('set-look', look),
+  onOpenLook: on('open-look'),
+  openPage: (url) => ipcRenderer.send('open-page', url),
+  completeTask: (id) => ipcRenderer.invoke('complete-task', id),
+  undoTask: (id, status) => ipcRenderer.invoke('undo-task', id, status),
+  saveToken: (token) => ipcRenderer.invoke('save-token', token),
+  onData: on('data'),
+  onError: on('error'),
+  onLoading: on('loading'),
+  onSettings: on('settings'),
+});

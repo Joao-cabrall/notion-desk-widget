@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Notion token</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; margin: 22px; }
+    h1 { font-size: 18px; margin: 0 0 6px; }
+    p { margin: 0 0 14px; opacity: .75; font-size: 13px; }
+    input { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; border-radius: 8px; border: 1px solid #8888; }
+    .row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; align-items: center; }
+    #msg { flex: 1; color: #e5484d; font-size: 12.5px; }
+    button { padding: 7px 16px; border-radius: 8px; border: 0; background: #0a84ff; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .5; }
+  </style>
+</head>
+<body>
+  <h1>Connect to Notion</h1>
+  <p>Paste the Internal Integration Secret of your Notion connection. It is stored encrypted on this PC and only used to talk to Notion.</p>
+  <form id="f">
+    <input id="token" type="password" placeholder="ntn_…" autocomplete="off" autofocus>
+    <div class="row">
+      <span id="msg"></span>
+      <button id="save" type="submit">Save</button>
+    </div>
+  </form>
+  <script src="setup.js"></script>
+</body>
+</html>
