@@ -57,6 +57,20 @@
       <button id="look-done">Done</button>
     </div>
 
+    <!-- Keyboard shortcut (⋯ → Keyboard shortcut…) -->
+    <div id="keys" class="look" hidden>
+      <span>Shortcut to show the widget over your apps (press it again to send it back to the desktop)</span>
+      <div id="keys-box" class="keys-box"></div>
+      <p id="keys-msg" class="keys-msg"></p>
+      <div class="look-row">
+        <button type="button" id="keys-default" class="plain">Default</button>
+        <span class="chips">
+          <button type="button" id="keys-cancel" class="plain">Cancel</button>
+          <button type="button" id="keys-save">Save</button>
+        </span>
+      </div>
+    </div>
+
     <!-- New task (＋) -->
     <form id="new" class="look new" hidden autocomplete="off">
       <input id="new-name" class="field" placeholder="Task name" maxlength="2000">

@@ -15,7 +15,7 @@ The widget appears at the top-right of the screen. It has no taskbar button: use
 
 - **On the desktop** (⤓ in the header): it sits on the wallpaper, behind your apps. Minimise your apps or swipe down with three fingers (Win+D) and it's there.
 - **Over your apps:** click the tray icon (or tray icon → **Show**). It stays on top of every app until you press ⤓.
-- **Ctrl+Alt+N** switches between the two: over your apps ↔ on the desktop. It also brings the widget back after **Minimize**.
+- **Ctrl+Alt+N** switches between the two: over your apps ↔ on the desktop. It also brings the widget back after **Minimize**. To use other keys (e.g. Alt+N): **⋯ → Keyboard shortcut…**, press the keys, then **Save**.
 - **Minimize** (⋯ menu or tray menu) hides it until you click the tray icon. **Quit** closes it.
 - **After Quit:** open **Start**, type **Notion Desk Widget** and press Enter. With **⋯ → Start with Windows** on, it also starts by itself when you sign in.
 

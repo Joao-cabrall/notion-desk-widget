@@ -15,6 +15,7 @@ const DEFAULTS = {
   blur: true,                // blur what's behind (Windows 11)
   opacity: 20,               // card tint, 0-100 %
   place: 'desktop',          // desktop (on the wallpaper) | front (over apps)
+  hotkey: 'Ctrl+Alt+N',      // shortcut: in front of apps <-> on the desktop
   bounds: null,              // { x, y, width, height }
 };
 

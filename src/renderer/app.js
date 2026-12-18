@@ -98,6 +98,7 @@ function applySettings(s) {
   view = s;
   applyOpacity(s.opacity);
   document.documentElement.style.setProperty('--accent', s.accent);
+  $('desk').title = `Send to desktop (${s.hotkey.replace('Super', 'Win')} brings it back)`;
 }
 
 // Card tint + text outline for an opacity (0-100). Without blur and with a
@@ -128,6 +129,64 @@ $('look-opacity').onchange = () => window.api.setLook(lookValue());
 $('look-blur').onchange = () => window.api.setLook({ ...lookValue(), reopen: true }); // window is recreated
 $('look-done').onclick = () => { $('look').hidden = true; };
 window.api.onOpenLook(openLook);
+
+// ---------- Keyboard shortcut panel ----------
+
+const DEFAULT_HOTKEY = 'Ctrl+Alt+N';
+const NAMED = { Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+  Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Insert: 'Insert', Delete: 'Delete' };
+let newHotkey = null;
+
+// A key press -> Electron shortcut text like "Alt+N" (by key position, so
+// it's the same whatever keyboard layout is active).
+function hotkeyOf(e) {
+  const c = e.code;
+  const key = /^Key[A-Z]$/.test(c) ? c.slice(3)
+    : /^Digit\d$/.test(c) ? c.slice(5)
+    : /^Numpad\d$/.test(c) ? 'num' + c.slice(6)
+    : /^F\d{1,2}$/.test(c) ? c
+    : NAMED[c];
+  const mods = [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Super'].filter(Boolean);
+  return { mods, key, text: [...mods, key].filter(Boolean).join('+').replace('Super', 'Win') };
+}
+
+function showHotkey(accel, msg = '', bad = false) {
+  newHotkey = accel;
+  $('keys-box').textContent = accel ? accel.replace('Super', 'Win') : 'Press keys…';
+  $('keys-msg').textContent = msg;
+  $('keys-msg').classList.toggle('bad', bad);
+  $('keys-save').disabled = !accel || accel === view.hotkey;
+}
+
+function openHotkey() {
+  window.api.editHotkey(true); // so pressing the current one here doesn't move the widget
+  showHotkey(view.hotkey, 'Press the new keys, e.g. Alt+N.');
+  $('keys').hidden = false;
+}
+function closeHotkey() {
+  $('keys').hidden = true;
+  window.api.editHotkey(false);
+}
+
+document.addEventListener('keydown', (e) => {
+  if ($('keys').hidden) return;
+  e.preventDefault();
+  if (e.key === 'Escape') return closeHotkey();
+  const k = hotkeyOf(e);
+  if (!k.key) return showHotkey(null, k.mods.length ? `${k.text}+…` : 'Press the new keys, e.g. Alt+N.');
+  if (!k.mods.some((m) => m !== 'Shift') && !/^F\d/.test(k.key)) return showHotkey(null, `Add Ctrl or Alt to ${k.text}.`, true);
+  showHotkey(k.text.replace('Win', 'Super'));
+}, true);
+
+$('keys-save').onclick = async () => {
+  const res = await window.api.setHotkey(newHotkey);
+  if (res.ok) closeHotkey(); // main sends the new settings
+  else showHotkey(null, res.message, true);
+};
+$('keys-default').onclick = () => showHotkey(DEFAULT_HOTKEY);
+$('keys-cancel').onclick = closeHotkey;
+window.addEventListener('blur', () => { if (!$('keys').hidden) closeHotkey(); }); // clicked away: keep the old one
+window.api.onOpenHotkey(openHotkey);
 
 // ---------- New task ----------
 

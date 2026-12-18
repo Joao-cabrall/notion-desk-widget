@@ -128,12 +128,22 @@ function showWidget() {
   widget.focus();
 }
 
-// Keyboard shortcut: in front of the apps <-> on the desktop.
-const HOTKEY = 'Ctrl+Alt+N';
+// Keyboard shortcut (⋯ → Keyboard shortcut…): in front of the apps <-> on the desktop.
 function toggleWidget() {
   if (widget && !widget.isDestroyed() && widget.isVisible() && store.get().place === 'front') toDesktop();
   else showWidget();
 }
+
+// Register a shortcut for the whole of Windows. False if another app has it.
+function registerHotkey(accel) {
+  globalShortcut.unregisterAll();
+  try { return globalShortcut.register(accel, toggleWidget); }
+  catch { return false; } // not a valid shortcut
+}
+
+// What the shortcut panel may save: modifiers + one key, with Ctrl, Alt or Win
+// in it (an F-key may go alone), so it can't steal ordinary typing.
+const HOTKEY_RE = /^(?=.*(Ctrl|Alt|Super)\+|(Shift\+)?F\d)((Ctrl|Alt|Shift|Super)\+)*([A-Z0-9]|F\d{1,2}|num\d|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|Insert|Delete)$/;
 
 // Minimize (⋯ menu / tray menu): hide until the tray icon is clicked.
 function minimizeWidget() {
@@ -162,7 +172,7 @@ function send(channel, payload) {
 // Settings the renderer needs to draw itself.
 const viewSettings = () => {
   const s = store.get();
-  return { tab: s.tab, context: s.context, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
+  return { tab: s.tab, context: s.context, hotkey: s.hotkey, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
 };
 
 // ---------- Data ----------
@@ -236,6 +246,20 @@ ipcMain.on('menu', () => buildMenu().popup({ window: widget }));
 ipcMain.on('set-look', (_e, look) => setLook(look));
 ipcMain.on('to-desktop', () => toDesktop());
 
+// Shortcut panel: pause the current shortcut while you press keys, so pressing
+// it there doesn't move the widget; put it back when the panel closes.
+ipcMain.on('hotkey-edit', (_e, editing) => (editing ? globalShortcut.unregisterAll() : registerHotkey(store.get().hotkey)));
+ipcMain.handle('set-hotkey', (_e, accel) => {
+  accel = String(accel || '');
+  if (!HOTKEY_RE.test(accel)) return { ok: false, message: 'Use Ctrl, Alt or Win with a letter, number or F-key.' };
+  // (If it fails, the old one comes back when the panel closes.)
+  if (!registerHotkey(accel)) return { ok: false, message: `${accel.replace('Super', 'Win')} is taken by another app. Try another.` };
+  store.set({ hotkey: accel });
+  tray.setContextMenu(trayMenu()); // shows the new shortcut
+  pushSettings();
+  return { ok: true };
+});
+
 // ---------- ⋯ menu and tray ----------
 
 function buildMenu() {
@@ -252,6 +276,7 @@ function buildMenu() {
     { label: 'Snap to top-right', click: () => snap('top-right') },
     { label: 'Snap to bottom-right', click: () => snap('bottom-right') },
     { type: 'separator' },
+    { label: 'Keyboard shortcut…', accelerator: s.hotkey, registerAccelerator: false, click: () => send('open-hotkey') },
     { label: 'Start with Windows', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin,
       click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { label: 'Change Notion token…', click: openSetup },
@@ -268,15 +293,17 @@ function createTray() {
   // Tray icon: an .ico with every size, drawn sharp for each (see scripts/make-icon.js).
   tray = new Tray(path.join(__dirname, 'tray', 'tray.ico'));
   tray.setToolTip('Notion Desk Widget');
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Show', accelerator: HOTKEY, registerAccelerator: false, click: showWidget },
-    { label: 'Minimize', click: minimizeWidget },
-    { label: 'Refresh', click: refresh },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() },
-  ]));
+  tray.setContextMenu(trayMenu());
   tray.on('click', showWidget);
 }
+
+const trayMenu = () => Menu.buildFromTemplate([
+  { label: 'Show', accelerator: store.get().hotkey, registerAccelerator: false, click: showWidget },
+  { label: 'Minimize', click: minimizeWidget },
+  { label: 'Refresh', click: refresh },
+  { type: 'separator' },
+  { label: 'Quit', click: () => app.quit() },
+]);
 
 // ---------- First-run / change-token window ----------
 
@@ -320,7 +347,8 @@ app.whenReady().then(() => {
   win32.onActiveWindowChange((active) => {
     if (store.get().place === 'desktop' && widget?.isVisible() && active !== win32.hwndOf(widget)) applyPlace();
   });
-  if (!globalShortcut.register(HOTKEY, toggleWidget)) console.warn(HOTKEY + ' is already used by another app');
+  const { hotkey } = store.get();
+  if (!registerHotkey(hotkey)) console.warn(hotkey + ' is already used by another app');
   timer = setInterval(refresh, REFRESH_MS);
   powerMonitor.on('resume', () => setTimeout(refresh, 5000)); // give Wi-Fi a moment after wake
   systemPreferences.on?.('accent-color-changed', pushSettings);
