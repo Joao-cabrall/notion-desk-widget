@@ -43,12 +43,11 @@ const el = (tag, cls, text) => {
 };
 
 function visibleItems() {
-  // Tasks filtered by Work / Personal (tasks without a Context show only under Both).
-  const tasks = ctx === 'both' ? state.tasks : state.tasks.filter((t) => t.context === CTX[ctx]);
-  if (tab === 'tasks') return tasks;
+  // Tasks tab: filtered by Work / Personal (tasks without a Context show only under Both).
+  if (tab === 'tasks') return ctx === 'both' ? state.tasks : state.tasks.filter((t) => t.context === CTX[ctx]);
   if (tab === 'debts') return state.debts;
-  // All: tasks and debts mixed by date, no date last.
-  return [...tasks, ...state.debts].sort((a, b) =>
+  // All: every task and debt mixed by date, no date last.
+  return [...state.tasks, ...state.debts].sort((a, b) =>
     (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date || '').localeCompare(b.date || ''));
 }
 
@@ -89,7 +88,7 @@ function render() {
   $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   document.querySelectorAll('.ctx button').forEach((b) => b.classList.toggle('on', b.dataset.ctx === ctx));
-  $('ctx').hidden = tab === 'debts';
+  $('ctx').hidden = tab !== 'tasks'; // Work / Personal only on the Tasks tab
   const items = visibleItems();
   $('list').replaceChildren(...items.map(row));
   $('empty').hidden = items.length > 0 || !state.updated;
@@ -144,7 +143,7 @@ function openNew() {
   $('new').reset();
   $('new-error').hidden = true;
   markDueChips();
-  choose($('new-ctx'), CTX[ctx] || ''); // start with the filter you're looking at
+  choose($('new-ctx'), tab === 'tasks' ? CTX[ctx] || '' : ''); // start with the filter you're looking at
   choose($('new-prio'), '');
   $('new').hidden = false;
   $('new-name').focus();
