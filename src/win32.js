@@ -14,6 +14,7 @@ try {
     GetClassNameW: user32.func('int __stdcall GetClassNameW(intptr hWnd, _Out_ uint16_t *buf, int max)'),
     IsWindowVisible: user32.func('bool __stdcall IsWindowVisible(intptr hWnd)'),
     GetWindowTextLengthW: user32.func('int __stdcall GetWindowTextLengthW(intptr hWnd)'),
+    GetWindowTextW: user32.func('int __stdcall GetWindowTextW(intptr hWnd, _Out_ uint16_t *buf, int max)'),
     DwmGetWindowAttribute: koffi.load('dwmapi.dll').func('long __stdcall DwmGetWindowAttribute(intptr hWnd, uint32 attr, _Out_ int *value, uint32 size)'),
     SetWinEventHook: user32.func('intptr __stdcall SetWinEventHook(uint32 min, uint32 max, intptr mod, WinEventProc *cb, uint32 pid, uint32 tid, uint32 flags)'),
     WinEventProcPtr: koffi.pointer(WinEventProc),
@@ -50,6 +51,12 @@ function className(h) {
   return String.fromCharCode(...buf.slice(0, n));
 }
 
+function windowText(h) {
+  const buf = new Uint16Array(64);
+  const n = api.GetWindowTextW(h, buf, 64);
+  return String.fromCharCode(...buf.slice(0, n));
+}
+
 // The desktop is Progman plus WorkerW windows (wallpaper). Normally they're at
 // the bottom of the window stack, but "Show desktop" on Windows 11 lifts them
 // above every app. Either way, place the widget right above them, so it's
@@ -78,6 +85,8 @@ function toDesktopLayer(win) {
 
 // True if an app window is under the widget, i.e. it's showing over apps
 // rather than on the desktop. (Walks down the stack until the desktop.)
+// Other desk widgets (e.g. Calendar Desk Widget) live on the desktop too, so
+// they don't count as apps.
 const GW_HWNDNEXT = 2, DWMWA_CLOAKED = 14;
 function overApps(win) {
   if (!api) return false;
@@ -86,7 +95,7 @@ function overApps(win) {
     if (cls === 'Progman' || cls === 'WorkerW') return false;
     const cloaked = [0]; // hidden by Windows (e.g. on another virtual desktop)
     api.DwmGetWindowAttribute(h, DWMWA_CLOAKED, cloaked, 4);
-    if (api.IsWindowVisible(h) && !cloaked[0] && api.GetWindowTextLengthW(h) > 0) return true;
+    if (api.IsWindowVisible(h) && !cloaked[0] && api.GetWindowTextLengthW(h) > 0 && !/Desk Widget$/.test(windowText(h))) return true;
   }
   return false;
 }
