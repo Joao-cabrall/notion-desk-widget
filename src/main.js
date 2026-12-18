@@ -129,8 +129,11 @@ function showWidget() {
 }
 
 // Keyboard shortcut (⋯ → Keyboard shortcut…): in front of the apps <-> on the desktop.
+// "In front" is where you see it: kept over apps, or just showing over them
+// (e.g. after you clicked it), so the shortcut always sends it back then.
 function toggleWidget() {
-  if (widget && !widget.isDestroyed() && widget.isVisible() && store.get().place === 'front') toDesktop();
+  const shown = widget && !widget.isDestroyed() && widget.isVisible();
+  if (shown && (store.get().place === 'front' || win32.overApps(widget))) toDesktop();
   else showWidget();
 }
 
