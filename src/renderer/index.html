@@ -15,7 +15,7 @@
         <p id="today"></p>
       </div>
       <button id="refresh" class="icon" title="Refresh" aria-label="Refresh">↻</button>
-      <button id="desk" class="icon" title="Send to desktop" aria-label="Send to desktop">⤓</button>
+      <button id="desk" class="icon" title="Send to desktop (Ctrl+Alt+N brings it back)" aria-label="Send to desktop">⤓</button>
       <button id="more" class="icon" title="Settings" aria-label="Settings">⋯</button>
     </header>
 
@@ -23,6 +23,13 @@
       <button data-tab="all" role="tab">All</button>
       <button data-tab="tasks" role="tab">Tasks</button>
       <button data-tab="debts" role="tab">Debts</button>
+    </nav>
+
+    <!-- Which tasks: Work, Personal or both (Notion "Context"). Hidden on Debts. -->
+    <nav id="ctx" class="ctx">
+      <button data-ctx="both">Both</button>
+      <button data-ctx="work">Work</button>
+      <button data-ctx="personal">Personal</button>
     </nav>
 
     <div id="error" class="error" hidden>

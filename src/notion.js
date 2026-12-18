@@ -81,6 +81,7 @@ async function getTasks(token) {
       date: dateOf(p.properties.Due),
       high: p.properties.Priority?.select?.name === 'High',
       status: p.properties.Status?.status?.name || 'To do',
+      context: p.properties.Context?.select?.name || null, // Work | Personal
     }))
     .sort(byDate);
 }

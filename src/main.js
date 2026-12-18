@@ -1,5 +1,5 @@
 // Main process: windows, tray, menu, settings and all Notion calls.
-const { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, powerMonitor, screen, shell, systemPreferences } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, Menu, Tray, nativeImage, powerMonitor, screen, shell, systemPreferences } = require('electron');
 const os = require('os');
 const path = require('path');
 const notion = require('./notion');
@@ -128,6 +128,13 @@ function showWidget() {
   widget.focus();
 }
 
+// Keyboard shortcut: in front of the apps <-> on the desktop.
+const HOTKEY = 'Ctrl+Alt+N';
+function toggleWidget() {
+  if (widget && !widget.isDestroyed() && widget.isVisible() && store.get().place === 'front') toDesktop();
+  else showWidget();
+}
+
 // Minimize (⋯ menu / tray menu): hide until the tray icon is clicked.
 function minimizeWidget() {
   if (widget && !widget.isDestroyed()) widget.hide();
@@ -155,7 +162,7 @@ function send(channel, payload) {
 // Settings the renderer needs to draw itself.
 const viewSettings = () => {
   const s = store.get();
-  return { tab: s.tab, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
+  return { tab: s.tab, context: s.context, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
 };
 
 // ---------- Data ----------
@@ -207,6 +214,7 @@ ipcMain.on('open-page', (_e, url) => {
 
 ipcMain.handle('settings', () => viewSettings());
 ipcMain.on('set-tab', (_e, tab) => store.set({ tab }));
+ipcMain.on('set-context', (_e, context) => store.set({ context }));
 ipcMain.on('refresh', () => refresh());
 ipcMain.on('menu', () => buildMenu().popup({ window: widget }));
 ipcMain.on('set-look', (_e, look) => setLook(look));
@@ -245,7 +253,7 @@ function createTray() {
   tray = new Tray(path.join(__dirname, 'tray', 'tray.ico'));
   tray.setToolTip('Notion Desk Widget');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Show', click: showWidget },
+    { label: 'Show', accelerator: HOTKEY, registerAccelerator: false, click: showWidget },
     { label: 'Minimize', click: minimizeWidget },
     { label: 'Refresh', click: refresh },
     { type: 'separator' },
@@ -296,6 +304,7 @@ app.whenReady().then(() => {
   win32.onActiveWindowChange((active) => {
     if (store.get().place === 'desktop' && widget?.isVisible() && active !== win32.hwndOf(widget)) applyPlace();
   });
+  if (!globalShortcut.register(HOTKEY, toggleWidget)) console.warn(HOTKEY + ' is already used by another app');
   timer = setInterval(refresh, REFRESH_MS);
   powerMonitor.on('resume', () => setTimeout(refresh, 5000)); // give Wi-Fi a moment after wake
   systemPreferences.on?.('accent-color-changed', pushSettings);
@@ -303,3 +312,4 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', (e) => e.preventDefault?.()); // keep running in the tray
 app.on('before-quit', () => { quitting = true; clearInterval(timer); });
+app.on('will-quit', () => globalShortcut.unregisterAll());

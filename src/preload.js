@@ -7,6 +7,7 @@ const on = (channel) => (fn) => ipcRenderer.on(channel, (_e, v) => fn(v));
 contextBridge.exposeInMainWorld('api', {
   settings: () => ipcRenderer.invoke('settings'),
   setTab: (tab) => ipcRenderer.send('set-tab', tab),
+  setContext: (context) => ipcRenderer.send('set-context', context),
   refresh: () => ipcRenderer.send('refresh'),
   menu: () => ipcRenderer.send('menu'),
   toDesktop: () => ipcRenderer.send('to-desktop'),

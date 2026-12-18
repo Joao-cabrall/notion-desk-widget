@@ -6,6 +6,8 @@ const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR'
 
 let state = { tasks: [], debts: [] };
 let tab = 'all';
+let ctx = 'both'; // both | work | personal
+const CTX = { work: 'Work', personal: 'Personal' };
 let undoItem = null, undoTimer = null;
 
 // ---------- Dates ----------
@@ -41,10 +43,12 @@ const el = (tag, cls, text) => {
 };
 
 function visibleItems() {
-  if (tab === 'tasks') return state.tasks;
+  // Tasks filtered by Work / Personal (tasks without a Context show only under Both).
+  const tasks = ctx === 'both' ? state.tasks : state.tasks.filter((t) => t.context === CTX[ctx]);
+  if (tab === 'tasks') return tasks;
   if (tab === 'debts') return state.debts;
   // All: tasks and debts mixed by date, no date last.
-  return [...state.tasks, ...state.debts].sort((a, b) =>
+  return [...tasks, ...state.debts].sort((a, b) =>
     (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date || '').localeCompare(b.date || ''));
 }
 
@@ -84,6 +88,8 @@ function render() {
   $('title').textContent = TITLES[tab];
   $('today').textContent = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  document.querySelectorAll('.ctx button').forEach((b) => b.classList.toggle('on', b.dataset.ctx === ctx));
+  $('ctx').hidden = tab === 'debts';
   const items = visibleItems();
   $('list').replaceChildren(...items.map(row));
   $('empty').hidden = items.length > 0 || !state.updated;
@@ -186,6 +192,9 @@ $('retry').onclick = () => { $('error').hidden = true; window.api.refresh(); };
 document.querySelectorAll('.seg button').forEach((b) => {
   b.onclick = () => { tab = b.dataset.tab; window.api.setTab(tab); render(); };
 });
+document.querySelectorAll('.ctx button').forEach((b) => {
+  b.onclick = () => { ctx = b.dataset.ctx; window.api.setContext(ctx); render(); };
+});
 $('refresh').onclick = () => window.api.refresh();
 $('more').onclick = () => window.api.menu();
 $('desk').onclick = () => window.api.toDesktop();
@@ -205,6 +214,7 @@ window.api.onSettings(applySettings);
 
 window.api.settings().then((s) => {
   tab = s.tab;
+  ctx = s.context || 'both';
   applySettings(s);
   render();
 });

@@ -11,6 +11,7 @@ const tokenFile = () => path.join(dir(), 'token.bin');
 
 const DEFAULTS = {
   tab: 'all',                // all | tasks | debts
+  context: 'both',           // tasks shown: both | work | personal
   blur: true,                // blur what's behind (Windows 11)
   opacity: 20,               // card tint, 0-100 %
   place: 'desktop',          // desktop (on the wallpaper) | front (over apps)
