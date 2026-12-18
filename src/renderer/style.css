@@ -159,6 +159,22 @@ h1 { font-size: 20px; font-weight: 700; letter-spacing: -.3px; }
 .look input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
 #look-done { align-self: flex-end; color: #64d2ff; font-weight: 600; }
 
+/* New task form (reuses the .look panel) */
+.new { gap: 9px; max-height: calc(100% - 78px); overflow-y: auto; }
+.new .field {
+  width: 100%; padding: 6px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.08); color: #fff; font: inherit; outline: none;
+}
+.new .field:focus { border-color: var(--accent); }
+.new .date { width: auto; padding: 3px 6px; color-scheme: dark; }
+.chips { display: flex; gap: 5px; align-items: center; }
+.chip { padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #ddd; background: rgba(255,255,255,.1); }
+.chip.on { background: var(--accent); color: #fff; }
+.new-error { color: #ff6961; font-size: 12px; }
+.new .plain { color: #bbb; }
+#new-save { color: #64d2ff; font-weight: 700; }
+#new-save:disabled { opacity: .5; }
+
 /* Undo toast */
 .toast {
   position: absolute; left: 14px; right: 14px; bottom: 26px;

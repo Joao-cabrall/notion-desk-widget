@@ -67,23 +67,36 @@ const dateOf = (p) => p?.date?.start || null;
 // Sort by date ascending, items without a date last.
 const byDate = (a, b) => (a.date ? 0 : 1) - (b.date ? 0 : 1) || (a.date || '').localeCompare(b.date || '');
 
+// A Notion page from the Tasks database -> what the widget shows.
+const toTask = (p) => ({
+  kind: 'task',
+  id: p.id,
+  url: p.url,
+  name: title(p.properties.Name),
+  date: dateOf(p.properties.Due),
+  high: p.properties.Priority?.select?.name === 'High',
+  status: p.properties.Status?.status?.name || 'To do',
+  context: p.properties.Context?.select?.name || null, // Work | Personal
+});
+
 async function getTasks(token) {
   const pages = await queryAll(token, TASKS_DS, {
     filter: { property: 'Done', status: { does_not_equal: 'Done' } },
     sorts: [{ property: 'Due', direction: 'ascending' }],
   });
-  return pages
-    .map((p) => ({
-      kind: 'task',
-      id: p.id,
-      url: p.url,
-      name: title(p.properties.Name),
-      date: dateOf(p.properties.Due),
-      high: p.properties.Priority?.select?.name === 'High',
-      status: p.properties.Status?.status?.name || 'To do',
-      context: p.properties.Context?.select?.name || null, // Work | Personal
-    }))
-    .sort(byDate);
+  return pages.map(toTask).sort(byDate);
+}
+
+// New task. Only name is required; Status and Done get the database's
+// defaults (Inbox, Not started).
+async function createTask(token, { name, due, context, priority, notes }) {
+  const properties = { Name: { title: [{ text: { content: name } }] } };
+  if (due) properties.Due = { date: { start: due } };
+  if (context) properties.Context = { select: { name: context } };
+  if (priority) properties.Priority = { select: { name: priority } };
+  if (notes) properties.Notes = { rich_text: [{ text: { content: notes } }] };
+  const page = await call(token, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: TASKS_DS }, properties });
+  return toTask(page);
 }
 
 async function getDebts(token) {
@@ -124,4 +137,4 @@ const reopenTask = (token, id, status) =>
 // Cheap call to check a token is valid (returns the integration's bot user).
 const checkToken = (token) => call(token, 'GET', '/users/me');
 
-module.exports = { getTasks, getDebts, completeTask, reopenTask, checkToken, NotionError };
+module.exports = { getTasks, getDebts, createTask, completeTask, reopenTask, checkToken, NotionError };

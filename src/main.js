@@ -196,6 +196,22 @@ ipcMain.handle('complete-task', async (_e, id) => {
   finally { if (pending.get(id) === p) pending.delete(id); }
 });
 
+ipcMain.handle('create-task', async (_e, t) => {
+  const name = String(t?.name || '').trim().slice(0, 2000);
+  if (!name) return { ok: false, message: 'Give the task a name.' };
+  const pick = (v, allowed) => (allowed.includes(v) ? v : null);
+  try {
+    const task = await notion.createTask(await store.getToken(), {
+      name,
+      due: /^\d{4}-\d{2}-\d{2}$/.test(t.due || '') ? t.due : null,
+      context: pick(t.context, ['Work', 'Personal']),
+      priority: pick(t.priority, ['High', 'Medium', 'Low']),
+      notes: String(t.notes || '').trim().slice(0, 2000),
+    });
+    return { ok: true, task };
+  } catch (e) { return { ok: false, message: e.message }; }
+});
+
 ipcMain.handle('undo-task', async (_e, id, status) => {
   try {
     await pending.get(id)?.catch(() => {});

@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   setLook: (look) => ipcRenderer.send('set-look', look),
   onOpenLook: on('open-look'),
   openPage: (url) => ipcRenderer.send('open-page', url),
+  createTask: (task) => ipcRenderer.invoke('create-task', task),
   completeTask: (id) => ipcRenderer.invoke('complete-task', id),
   undoTask: (id, status) => ipcRenderer.invoke('undo-task', id, status),
   saveToken: (token) => ipcRenderer.invoke('save-token', token),

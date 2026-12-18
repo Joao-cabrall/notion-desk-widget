@@ -1,7 +1,7 @@
 {
   "name": "notion-desk-widget",
   "productName": "Notion Desk Widget",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Desktop widget with open Notion tasks and debts",
   "main": "src/main.js",
   "private": true,
