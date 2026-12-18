@@ -19,18 +19,18 @@ The widget appears at the top-right of the screen. It has no taskbar button: use
 - **Minimize** (⋯ menu or tray menu) hides it until you click the tray icon. **Quit** closes it.
 - **After Quit:** open **Start**, type **Notion Desk Widget** and press Enter. With **⋯ → Start with Windows** on, it also starts by itself when you sign in.
 
-Your Notion connection must have access to the **Tasks** and **Accounts** databases, with *Read content* and *Update content* turned on.
+Your Notion connection must have access to the **Tasks** and **Accounts** databases, with *Read content* and *Update content* turned on, and to **Projects** (read only is enough) for the Project list in New task.
 
 ## Using it
 
 - **All · Tasks · Debts** switch the list. The widget remembers the last one.
 - **Both · Work · Personal** (on the **Tasks** tab) filter the tasks by their Notion **Context**. Tasks without a Context only show under **Both**. The **All** tab always shows every task.
-- **＋** adds a task: name, due date (**Today**, **Tomorrow** or pick one), **Context** (starts on the Work / Personal filter you have on in the Tasks tab), **Priority** and optional notes. It goes to your Notion **Inbox**.
+- **＋** opens a **New task** window with your Tasks database's properties: name, **Context** (starts on the Work / Personal filter you have on in the Tasks tab), **Done** (Not started), **Due** (**Today**, **Tomorrow** or pick a date, plus an optional time), **Priority**, **Project** (your projects that aren't Done, for the chosen context), **Status** (Inbox) and **Notes**. **Add** creates it in Notion and it shows in the widget straight away.
 - Click the round button next to a task to mark it done. You have 7 seconds to click **Undo**.
 - Click a name to open it in Notion (in the app if it's installed, otherwise in the browser).
 - **↻** refreshes now. The widget also refreshes every 5 minutes and when the PC wakes up.
 - Drag the widget by its header. Resize it from its edges.
-- **⋯ → Transparency** has four presets: **Low** and **Medium** blur what's behind; **High** and **Transparent** don't blur, so you can see through them (without blur and below 50 %, letters get a soft glow so they stay readable). **Custom…** opens a slider (0–100 % opacity) and a **Blur background** switch.
+- **⋯ → Transparency** sets the look on the desktop. It has four presets: **Low** and **Medium** blur what's behind; **High** and **Transparent** don't blur, so you can see through them (without blur and below 50 %, letters get a soft glow so they stay readable). **Custom…** opens a slider (0–100 % opacity) and a **Blur background** switch. Over your apps the widget is always blurred (like **Low**), so it stays readable over busy windows; the transparency you pick is for the desktop and comes back when the widget returns there. (Picking one while it's over apps shows it until then.)
 - **⋯** also has: snap to a corner, start with Windows, change token, refresh and quit.
 
 ## Change the Notion token

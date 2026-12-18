@@ -1,0 +1,57 @@
+/* New task window: grouped rows like the calendar widget's New event sheet,
+   with the Notion property names and their type icons. Follows the Windows
+   light/dark setting. */
+:root {
+  --text: #1c1c1e; --muted: rgba(60, 60, 67, .6); --bg: #f2f2f7; --group: #fff;
+  --line: rgba(60, 60, 67, .16); --accent: #0a84ff; --red: #ff3b30; --field: rgba(118, 118, 128, .12);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f2f2f7; --muted: rgba(235, 235, 245, .6); --bg: #1c1c1e; --group: #2c2c2e;
+    --line: rgba(84, 84, 88, .6); --red: #ff453a; --field: rgba(118, 118, 128, .24);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13.5px/1.35 "Segoe UI Variable Text", "Segoe UI", sans-serif; color: var(--text); background: var(--bg); user-select: none; }
+[hidden] { display: none !important; }
+h1 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; color: var(--muted); margin: 4px 4px 6px; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+input, select, textarea { font: inherit; color: inherit; }
+
+/* Sheet: scrolls under a sticky Cancel · New task · Add bar */
+body.sheet { padding: 0 16px 16px; overflow-y: auto; height: 100vh; }
+.bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -16px 10px; padding: 10px 12px; background: var(--bg); }
+.bar strong { font-size: 14px; }
+.btn { font-weight: 600; padding: 7px 16px; border-radius: 8px; }
+.btn.main { background: var(--accent); color: #fff; }
+.btn.main:disabled { opacity: .5; }
+.btn.plain { color: var(--accent); }
+.msg { margin: -4px 4px 8px; font-size: 12px; color: var(--red); }
+.msg:empty { display: none; }
+
+/* A rounded group of rows with hairlines between them */
+.group { background: var(--group); border-radius: 10px; margin-bottom: 14px; overflow: hidden; }
+.group > * + * { border-top: 1px solid var(--line); }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 4px 12px; }
+.group > input[type=text] { display: block; width: 100%; border: 0; outline: 0; background: none; padding: 10px 12px; }
+.group > input.title { font-size: 20px; font-weight: 700; padding: 12px; }
+.group > textarea { display: block; width: 100%; min-height: 90px; resize: vertical; border: 0; outline: 0; background: none; padding: 10px 12px; }
+
+/* Property name with its Notion type icon */
+.prop { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.ico { width: 16px; text-align: center; font-style: normal; font-size: 14px; }
+.ico.ctx::before, .ico.prio::before { content: "⊙"; }   /* select */
+.ico.done::before, .ico.status::before { content: "◌"; } /* status */
+.ico.due::before { content: "▦"; }                         /* date */
+.ico.proj::before { content: "↗"; }                        /* relation */
+
+/* Values on the right: pills, small grey fields, pickers */
+.pills, .when { display: flex; gap: 6px; align-items: center; }
+.pills button, .quick { padding: 4px 11px; border-radius: 999px; background: var(--field); font-weight: 600; font-size: 12.5px; }
+.pills button.on, .quick.on { background: var(--accent); color: #fff; }
+.when input, .line select { border: 0; outline: 0; border-radius: 6px; background: var(--field); padding: 4px 8px; }
+.line select { max-width: 62%; padding: 4px 6px; }
+.when input:focus, .line select:focus { box-shadow: 0 0 0 2px var(--accent); }
+.line select option { background: var(--group); color: var(--text); }

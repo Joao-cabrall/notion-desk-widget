@@ -71,41 +71,6 @@
       </div>
     </div>
 
-    <!-- New task (＋) -->
-    <form id="new" class="look new" hidden autocomplete="off">
-      <input id="new-name" class="field" placeholder="Task name" maxlength="2000">
-      <div class="look-row">
-        <span>Due</span>
-        <span class="chips">
-          <button type="button" class="chip" data-due="0">Today</button>
-          <button type="button" class="chip" data-due="1">Tomorrow</button>
-          <input id="new-due" type="date" class="field date">
-        </span>
-      </div>
-      <div class="look-row">
-        <span>Context</span>
-        <span class="chips" id="new-ctx">
-          <button type="button" class="chip" data-v="">None</button>
-          <button type="button" class="chip" data-v="Work">Work</button>
-          <button type="button" class="chip" data-v="Personal">Personal</button>
-        </span>
-      </div>
-      <div class="look-row">
-        <span>Priority</span>
-        <span class="chips" id="new-prio">
-          <button type="button" class="chip" data-v="">None</button>
-          <button type="button" class="chip" data-v="High">High</button>
-          <button type="button" class="chip" data-v="Medium">Med</button>
-          <button type="button" class="chip" data-v="Low">Low</button>
-        </span>
-      </div>
-      <input id="new-notes" class="field" placeholder="Notes (optional)" maxlength="2000">
-      <p id="new-error" class="new-error" hidden></p>
-      <div class="look-row">
-        <button type="button" id="new-cancel" class="plain">Cancel</button>
-        <button type="submit" id="new-save">Add task</button>
-      </div>
-    </form>
 
     <div id="toast" class="toast" hidden>
       <span>Task completed</span>

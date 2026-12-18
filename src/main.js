@@ -22,6 +22,18 @@ const MARGIN = 16;
 const materialFor = (s) => (IS_WIN11 && s.blur ? 'acrylic' : 'clear');
 let material;
 
+// The saved look (⋯ → Transparency) is for the desktop. Over your apps (tray,
+// shortcut) the widget is blurred, like the "Low" preset, so it stays readable
+// over busy windows. Picking a transparency while it's over apps shows it until
+// the widget goes back to the desktop.
+const FRONT_LOOK = { blur: true, opacity: 60 };
+let frontLook = null; // a transparency picked while over apps
+const look = () => {
+  const s = store.get();
+  if (s.place !== 'front') return { blur: s.blur, opacity: s.opacity };
+  return frontLook || (IS_WIN11 ? FRONT_LOOK : { blur: false, opacity: Math.max(s.opacity, 75) });
+};
+
 // Transparency presets in the ⋯ menu.
 const PRESETS = [
   { label: 'Low', blur: true, opacity: 60 },
@@ -30,7 +42,11 @@ const PRESETS = [
   { label: 'Transparent', blur: false, opacity: 10 },
 ];
 
-let widget = null, setup = null, tray = null, timer = null, quitting = false;
+let widget = null, setup = null, newTask = null, tray = null, timer = null, quitting = false;
+let lastData = null; // last tasks/debts sent, for a re-created window
+
+// Date and time fields in pt-PT (dd/mm/aaaa, 24 h), whatever the Windows language.
+app.commandLine.appendSwitch('lang', 'pt-PT');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => showWidget());
@@ -39,10 +55,11 @@ app.on('second-instance', () => showWidget());
 
 // inFront: show it above other windows (when the user just acted on it);
 // otherwise show it quietly (at start-up).
-function createWidget(inFront = false) {
+// onShown: called once it's on screen (to drop the window it replaces).
+function createWidget(inFront = false, onShown) {
   const s = store.get();
   const b = s.bounds || cornerBounds('top-right', { width: 340, height: 430 });
-  material = materialFor(s);
+  material = materialFor(look());
   const win = widget = new BrowserWindow({
     ...b,
     minWidth: 280, minHeight: 300,
@@ -59,6 +76,7 @@ function createWidget(inFront = false) {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.webContents.once('did-finish-load', () => {
+    if (lastData) send('data', lastData); // a re-created window shows the list at once
     refresh();
     if (lastBackdrop) send('backdrop', lastBackdrop);
     backdropSoon();
@@ -66,6 +84,7 @@ function createWidget(inFront = false) {
   win.once('ready-to-show', () => {
     if (inFront) { win.show(); win.focus(); } else win.showInactive();
     applyPlace();
+    onShown?.();
   });
 
   // "Show desktop" (Win+D / three-finger swipe down) minimises every window.
@@ -99,7 +118,7 @@ function createWidget(inFront = false) {
 //  'front'   - above every app, even when you click them (opened from the tray)
 // See-through mode (no blur, under 50 %): the page picks dark or white text
 // from how bright the backdrop is (see backdrop.js).
-const seeThrough = () => materialFor(store.get()) === 'clear' && store.get().opacity < 50;
+const seeThrough = () => materialFor(look()) === 'clear' && look().opacity < 50;
 let lastBackdrop = null, measuring = false, backdropT;
 async function checkBackdrop() {
   if (measuring || !seeThrough() || !widget || widget.isDestroyed() || !widget.isVisible()) return;
@@ -123,29 +142,44 @@ function applyPlace() {
   }
 }
 
-// ⤓ button: put the widget on the desktop.
+// Draw the current look(). Blur switched on/off needs a new window: it opens
+// in the same place and the old one goes once the new one is showing (so the
+// widget doesn't blink). Returns true if the window was replaced.
+function applyLook(inFront, then) {
+  backdropSoon();
+  if (!widget || widget.isDestroyed()) return false;
+  if (materialFor(look()) === material) { pushSettings(); return false; }
+  const old = widget;
+  const shown = old.isVisible();
+  createWidget(inFront, () => { old.destroy(); if (!shown && !inFront) widget.hide(); });
+  if (then) widget.webContents.once('did-finish-load', then);
+  return true;
+}
+
+// ⤓ button / shortcut: put the widget on the desktop, in the desktop look.
 function toDesktop() {
   store.set({ place: 'desktop' });
-  applyPlace();
+  frontLook = null;
+  if (!applyLook(false)) applyPlace();
 }
 
-// Save a new look; recreate the window only if blur was switched on/off.
-function setLook(look) {
-  const blur = !!look.blur;
-  const opacity = Math.max(0, Math.min(100, Math.round(Number(look.opacity) || 0)));
+// Transparency picked (menu or Custom panel): it's the desktop look. Over apps
+// it also shows now, until the widget goes back to the desktop.
+function setLook(l) {
+  const blur = !!l.blur;
+  const opacity = Math.max(0, Math.min(100, Math.round(Number(l.opacity) || 0)));
   store.set({ blur, opacity });
-  backdropSoon();
-  if (materialFor(store.get()) === material) return pushSettings();
-  const old = widget;
-  createWidget(true);
-  if (look.reopen) widget.webContents.once('did-finish-load', () => send('open-look'));
-  old.destroy();
+  if (store.get().place === 'front') frontLook = { blur, opacity };
+  applyLook(true, l.reopen ? () => send('open-look') : null);
 }
 
-// Tray icon / second launch: bring the widget in front of every app.
+// Tray icon / second launch / shortcut: bring the widget in front of every
+// app, blurred.
 function showWidget() {
+  if (store.get().place !== 'front') frontLook = null;
   store.set({ place: 'front' });
   if (!widget || widget.isDestroyed()) return createWidget(true);
+  if (applyLook(true)) return; // blur switched: the new window shows itself in front
   if (widget.isMinimized()) widget.restore();
   widget.show();
   applyPlace();
@@ -199,7 +233,8 @@ function send(channel, payload) {
 // Settings the renderer needs to draw itself.
 const viewSettings = () => {
   const s = store.get();
-  return { tab: s.tab, context: s.context, hotkey: s.hotkey, opacity: s.opacity, blur: s.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
+  const l = look();
+  return { tab: s.tab, context: s.context, hotkey: s.hotkey, opacity: l.opacity, blur: l.blur, canBlur: IS_WIN11, material, accent: '#' + (systemPreferences.getAccentColor?.() || '0078d4ff').slice(0, 6) };
 };
 
 // ---------- Data ----------
@@ -213,7 +248,8 @@ async function refresh() {
   send('loading', true);
   try {
     const [tasks, debts] = await Promise.all([notion.getTasks(token), notion.getDebts(token)]);
-    send('data', { tasks, debts, updated: Date.now() });
+    lastData = { tasks, debts, updated: Date.now() };
+    send('data', lastData);
   } catch (e) {
     send('error', { code: e.code || 'api', message: e.message });
   } finally {
@@ -233,19 +269,53 @@ ipcMain.handle('complete-task', async (_e, id) => {
   finally { if (pending.get(id) === p) pending.delete(id); }
 });
 
+// ---------- New task window ----------
+
+// Projects offered in the window; the page gets each one's name and a key
+// (its place in this list), and main turns the key back into the page id.
+let projects = [];
+
+function openNewTask(context) {
+  if (newTask) { newTask.focus(); return; }
+  newTask = new BrowserWindow({
+    width: 440, height: 560, resizable: false, maximizable: false, minimizable: false,
+    title: 'New task', icon: ICON, autoHideMenuBar: true, show: false,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+  });
+  newTask.context = ['Work', 'Personal'].includes(context) ? context : '';
+  newTask.loadFile(path.join(__dirname, 'renderer', 'task.html'));
+  newTask.once('ready-to-show', () => newTask.show());
+  newTask.on('closed', () => { newTask = null; });
+}
+ipcMain.on('open-new-task', (_e, context) => openNewTask(context));
+
+ipcMain.handle('new-task-info', async () => {
+  const context = newTask?.context || '';
+  try { projects = await notion.getProjects(await store.getToken()); }
+  catch (e) { return { context, projects: [], error: e.message }; }
+  return { context, projects: projects.map((p, key) => ({ key, name: p.name, context: p.context })) };
+});
+
 ipcMain.handle('create-task', async (_e, t) => {
   const name = String(t?.name || '').trim().slice(0, 2000);
   if (!name) return { ok: false, message: 'Give the task a name.' };
   const pick = (v, allowed) => (allowed.includes(v) ? v : null);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(t.due || '') ? t.due : null;
+  const time = day && /^\d{2}:\d{2}$/.test(t.time || '') ? t.time : null;
   try {
     const task = await notion.createTask(await store.getToken(), {
       name,
-      due: /^\d{4}-\d{2}-\d{2}$/.test(t.due || '') ? t.due : null,
+      due: day && time ? `${day}T${time}` : day,
       context: pick(t.context, ['Work', 'Personal']),
       priority: pick(t.priority, ['High', 'Medium', 'Low']),
+      done: pick(t.done, ['Not started', 'In progress', 'Done']),
+      status: pick(t.status, ['Inbox', 'To do', 'Doing', 'Done']),
+      project: t.project === '' || t.project == null ? null : projects[Number(t.project)]?.id || null,
       notes: String(t.notes || '').trim().slice(0, 2000),
     });
-    return { ok: true, task };
+    newTask?.close();
+    if (t.done !== 'Done') send('task-added', task); // the widget lists tasks not Done only
+    return { ok: true };
   } catch (e) { return { ok: false, message: e.message }; }
 });
 
@@ -293,8 +363,9 @@ function buildMenu() {
   const s = store.get();
   return Menu.buildFromTemplate([
     { label: 'Transparency', submenu: [
+      { label: 'On the desktop (over apps it blurs)', enabled: false },
       ...PRESETS.map((p) => ({
-        label: p.label, type: 'radio', checked: s.blur === p.blur && s.opacity === p.opacity,
+        label: p.label, type: 'radio', checked: look().blur === p.blur && look().opacity === p.opacity,
         click: () => setLook(p),
       })),
       { type: 'separator' },

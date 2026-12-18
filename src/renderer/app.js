@@ -195,61 +195,10 @@ window.api.onOpenHotkey(openHotkey);
 
 // ---------- New task ----------
 
-const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-// Pill groups: one choice each.
-function choose(group, value) {
-  group.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.v === value));
-}
-const chosen = (group) => group.querySelector('.chip.on')?.dataset.v || '';
-
-function openNew() {
-  $('new').reset();
-  $('new-error').hidden = true;
-  markDueChips();
-  choose($('new-ctx'), tab === 'tasks' ? CTX[ctx] || '' : ''); // start with the filter you're looking at
-  choose($('new-prio'), '');
-  $('new').hidden = false;
-  $('new-name').focus();
-}
-const closeNew = () => { $('new').hidden = true; };
-
-// Today / Tomorrow fill the date; highlighted when they match it.
-function markDueChips() {
-  document.querySelectorAll('[data-due]').forEach((c) => {
-    const d = new Date(); d.setDate(d.getDate() + Number(c.dataset.due));
-    c.classList.toggle('on', $('new-due').value === isoDay(d));
-  });
-}
-document.querySelectorAll('[data-due]').forEach((c) => {
-  c.onclick = () => {
-    const d = new Date(); d.setDate(d.getDate() + Number(c.dataset.due));
-    $('new-due').value = c.classList.contains('on') ? '' : isoDay(d); // click again to clear
-    markDueChips();
-  };
-});
-$('new-due').oninput = markDueChips;
-['new-ctx', 'new-prio'].forEach((id) => {
-  $(id).querySelectorAll('.chip').forEach((c) => { c.onclick = () => choose($(id), c.dataset.v); });
-});
-
-$('new').onsubmit = async (e) => {
-  e.preventDefault();
-  const name = $('new-name').value.trim();
-  if (!name) { $('new-name').focus(); return; }
-  $('new-save').disabled = true;
-  const res = await window.api.createTask({
-    name, due: $('new-due').value, context: chosen($('new-ctx')),
-    priority: chosen($('new-prio')), notes: $('new-notes').value,
-  });
-  $('new-save').disabled = false;
-  if (!res.ok) { $('new-error').textContent = res.message; $('new-error').hidden = false; return; }
-  closeNew();
-  restore(res.task); // show it right away, sorted by date
-};
-$('new-cancel').onclick = closeNew;
-$('new').onkeydown = (e) => { if (e.key === 'Escape') closeNew(); };
-$('add').onclick = () => ($('new').hidden ? openNew() : closeNew());
+// ＋ opens the New task window (task.html), starting with the context you're
+// looking at; a task added there shows here straight away.
+$('add').onclick = () => window.api.openNewTask(tab === 'tasks' ? CTX[ctx] || '' : '');
+window.api.onTaskAdded((task) => restore(task));
 
 // ---------- Tick + Undo ----------
 

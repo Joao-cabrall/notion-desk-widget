@@ -6,6 +6,7 @@ const VERSION = '2025-09-03';
 
 const TASKS_DS = '41a3b608-4413-8116-8a47-000b45f353de';
 const DEBTS_DS = '41a3b608-4413-8120-8d09-000b66d72269';
+const PROJECTS_DS = '41a3b608-4413-813c-9357-000bd97e851c';
 
 // Error with a short code the UI can turn into a friendly message.
 class NotionError extends Error {
@@ -87,14 +88,28 @@ async function getTasks(token) {
   return pages.map(toTask).sort(byDate);
 }
 
-// New task. Only name is required; Status and Done get the database's
-// defaults (Inbox, Not started).
-async function createTask(token, { name, due, context, priority, notes }) {
+// Projects you can put a task in (not Done), for the New task window.
+async function getProjects(token) {
+  const pages = await queryAll(token, PROJECTS_DS, {
+    filter: { property: 'Status', status: { does_not_equal: 'Done' } },
+    sorts: [{ property: 'Name', direction: 'ascending' }],
+  });
+  return pages.map((p) => ({ id: p.id, name: title(p.properties.Name), context: p.properties.Context?.select?.name || null }));
+}
+
+// New task. Only name is required; Done and Status default to Not started and
+// Inbox. due: "yyyy-mm-dd" or "yyyy-mm-ddThh:mm" (local time).
+async function createTask(token, { name, due, context, priority, notes, done, status, project }) {
   const properties = { Name: { title: [{ text: { content: name } }] } };
-  if (due) properties.Due = { date: { start: due } };
+  if (due) properties.Due = { date: due.length > 10
+    ? { start: `${due}:00`, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
+    : { start: due } };
   if (context) properties.Context = { select: { name: context } };
   if (priority) properties.Priority = { select: { name: priority } };
   if (notes) properties.Notes = { rich_text: [{ text: { content: notes } }] };
+  properties.Done = { status: { name: done || 'Not started' } };
+  properties.Status = { status: { name: status || 'Inbox' } };
+  if (project) properties.Project = { relation: [{ id: project }] };
   const page = await call(token, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: TASKS_DS }, properties });
   return toTask(page);
 }
@@ -137,4 +152,4 @@ const reopenTask = (token, id, status) =>
 // Cheap call to check a token is valid (returns the integration's bot user).
 const checkToken = (token) => call(token, 'GET', '/users/me');
 
-module.exports = { getTasks, getDebts, createTask, completeTask, reopenTask, checkToken, NotionError };
+module.exports = { getTasks, getDebts, getProjects, createTask, completeTask, reopenTask, checkToken, NotionError };
