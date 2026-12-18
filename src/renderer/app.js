@@ -103,11 +103,16 @@ function applySettings(s) {
 
 // Card tint + text outline for an opacity (0-100). Without blur and with a
 // light tint, letters get an outline so they stay readable.
+// See-through (no blur, under 50 %): the text colour follows what's behind
+// the widget (dark text on a light backdrop, white text on a dark one), as
+// main measures it. Otherwise it follows the Windows light/dark setting.
+let backdrop = null; // 'light' | 'dark' | null (not measured)
 function applyOpacity(opacity) {
   const outline = view.material === 'clear' && opacity < 50;
-  document.body.className = `${view.material}${outline ? ' outline' : ''}`;
+  document.body.className = `${view.material}${outline ? ' outline' : ''}${outline && backdrop ? ` on-${backdrop}` : ''}`;
   document.documentElement.style.setProperty('--alpha', opacity / 100);
 }
+window.api.onBackdrop((b) => { backdrop = b; applyOpacity(view.opacity); });
 
 // ---------- Custom transparency panel ----------
 

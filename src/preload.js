@@ -25,4 +25,5 @@ contextBridge.exposeInMainWorld('api', {
   onError: on('error'),
   onLoading: on('loading'),
   onSettings: on('settings'),
+  onBackdrop: on('backdrop'),
 });

@@ -1,4 +1,5 @@
-/* iOS/macOS-style widget. Colours follow the Windows light/dark setting. */
+/* iOS/macOS-style widget. Colours follow the Windows light/dark setting,
+   or, when see-through, what's behind it. */
 :root {
   --accent: #0a84ff;
   --red: #ff3b30;
@@ -22,6 +23,25 @@
     --seg-on: rgba(99, 99, 102, .9);
     --tint: 28, 28, 30;
   }
+}
+/* See-through: text colours follow the backdrop main measured (backdrop.js). */
+body.on-light {
+  --red: #ff3b30;
+  --blue: #0a84ff;
+  --text: #1c1c1e;
+  --muted: rgba(60, 60, 67, .6);
+  --line: rgba(60, 60, 67, .14);
+  --seg-bg: rgba(118, 118, 128, .14);
+  --seg-on: rgba(255, 255, 255, .95);
+}
+body.on-dark {
+  --red: #ff453a;
+  --blue: #0a84ff;
+  --text: #f2f2f7;
+  --muted: rgba(235, 235, 245, .6);
+  --line: rgba(84, 84, 88, .5);
+  --seg-bg: rgba(118, 118, 128, .24);
+  --seg-on: rgba(99, 99, 102, .9);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -51,17 +71,16 @@ button:focus:not(:focus-visible) { outline: none; } /* no ring after a mouse cli
    can't be clipped further, so the card uses the same radius. */
 body.acrylic .card { border-radius: 8px; }
 .card { border: 1px solid var(--line); }
-/* See-through without blur: a soft glow behind the letters keeps them
-   readable on any background. Stronger the more transparent the card is. */
-body.outline { --halo: rgba(var(--tint), .75); }
-body.outline .card {
-  /* A soft glow behind the letters (like iOS text on wallpaper). */
-  text-shadow: 0 0 2px var(--halo), 0 1px 3px var(--halo), 0 0 6px rgba(var(--tint), .45);
-}
+/* No blur: the border fades out with the opacity (gone at 0 %). */
+body.clear .card { border-color: color-mix(in srgb, var(--line) calc(var(--alpha) * 100%), transparent); }
+/* See-through (no blur, under 50 %): dark or white text picked from the
+   backdrop, crisp, with only a faint shadow on the side away from the text
+   colour. Greys are darker so small text stays readable. */
+body.outline { --muted: color-mix(in srgb, var(--text) 78%, transparent); --seg-bg: color-mix(in srgb, var(--text) 13%, transparent); }
+body.outline .card { text-shadow: 0 0 2px rgba(255, 255, 255, .45); }
+body.outline.on-dark .card { text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+@media (prefers-color-scheme: dark) { body.outline:not(.on-light) .card { text-shadow: 0 1px 2px rgba(0, 0, 0, .5); } }
 body.outline button { text-shadow: inherit; } /* Chromium turns it off on buttons */
-body.outline .tick, body.outline .seg, body.outline .icon:hover {
-  box-shadow: 0 0 0 1px rgba(var(--tint), .5), 0 0 4px rgba(var(--tint), .6);
-}
 
 /* Header: drag handle */
 .head { display: flex; align-items: center; gap: 4px; -webkit-app-region: drag; padding: 0 2px 10px; }
