@@ -55,3 +55,7 @@ body.sheet { padding: 0 16px 16px; overflow-y: auto; height: 100vh; }
 .line select { max-width: 62%; padding: 4px 6px; }
 .when input:focus, .line select:focus { box-shadow: 0 0 0 2px var(--accent); }
 .line select option { background: var(--group); color: var(--text); }
+
+/* Edit task: Open in Notion, under the form */
+.btn.wide { display: block; width: 100%; background: var(--group); color: var(--accent); padding: 10px; border-radius: 10px; }
+.btn.wide { margin-bottom: 14px; }

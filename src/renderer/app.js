@@ -70,7 +70,8 @@ function row(item) {
   if (item.high) name.append(el('span', 'prio', '!'));
   name.append(item.name);
   name.title = item.name;
-  name.onclick = () => window.api.openPage(item.url);
+  // A task opens the Edit task window (with Open in Notion there); a debt opens in Notion.
+  name.onclick = () => (item.kind === 'task' ? window.api.openEditTask(item.id) : window.api.openPage(item.url));
   mid.append(name);
   if (tab === 'all') mid.append(el('div', 'kind', item.kind === 'task' ? 'Task' : item.type));
   li.append(mid);

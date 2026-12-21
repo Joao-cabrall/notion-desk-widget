@@ -55,8 +55,14 @@ app.on('second-instance', () => showWidget());
 
 // inFront: show it above other windows (when the user just acted on it);
 // otherwise show it quietly (at start-up).
-// onShown: called once it's on screen (to drop the window it replaces).
-function createWidget(inFront = false, onShown) {
+// Windows being replaced (blur switched): closed as soon as the newest window
+// is on screen. A set, so pressing the shortcut again mid-swap can't leave an
+// old window behind.
+const retired = new Set();
+
+// inFront: show it above other windows; stayHidden: keep it hidden (it replaces
+// a hidden one).
+function createWidget(inFront = false, stayHidden = false) {
   const s = store.get();
   const b = s.bounds || cornerBounds('top-right', { width: 340, height: 430 });
   material = materialFor(look());
@@ -81,11 +87,19 @@ function createWidget(inFront = false, onShown) {
     if (lastBackdrop) send('backdrop', lastBackdrop);
     backdropSoon();
   });
-  win.once('ready-to-show', () => {
-    if (inFront) { win.show(); win.focus(); } else win.showInactive();
+  let isReady = false;
+  const ready = () => {
+    clearTimeout(readyT);
+    if (isReady || win.isDestroyed()) return;
+    isReady = true;
+    if (widget !== win) { win.destroy(); return; } // a newer window took over
+    if (stayHidden) { /* stays hidden */ } else if (inFront) { win.show(); win.focus(); } else win.showInactive();
     applyPlace();
-    onShown?.();
-  });
+    for (const w of retired) if (w !== win && !w.isDestroyed()) w.destroy();
+    retired.clear();
+  };
+  win.once('ready-to-show', ready);
+  const readyT = setTimeout(ready, 3000); // in case Electron never says it's ready
 
   // "Show desktop" (Win+D / three-finger swipe down) minimises every window.
   // The widget isn't minimised that way: bring it straight back in its place
@@ -149,9 +163,9 @@ function applyLook(inFront, then) {
   backdropSoon();
   if (!widget || widget.isDestroyed()) return false;
   if (materialFor(look()) === material) { pushSettings(); return false; }
-  const old = widget;
-  const shown = old.isVisible();
-  createWidget(inFront, () => { old.destroy(); if (!shown && !inFront) widget.hide(); });
+  const shown = widget.isVisible() || retired.size > 0;
+  retired.add(widget);
+  createWidget(inFront, !shown && !inFront);
   if (then) widget.webContents.once('did-finish-load', then);
   return true;
 }
@@ -190,6 +204,8 @@ function showWidget() {
 // "In front" is where you see it: kept over apps, or just showing over them
 // (e.g. after you clicked it), so the shortcut always sends it back then.
 function toggleWidget() {
+  // Mid-swap the new window isn't on screen yet: go by where it's going.
+  if (retired.size > 0) return store.get().place === 'front' ? toDesktop() : showWidget();
   const shown = widget && !widget.isDestroyed() && widget.isVisible();
   if (shown && (store.get().place === 'front' || win32.overApps(widget))) toDesktop();
   else showWidget();
@@ -269,52 +285,91 @@ ipcMain.handle('complete-task', async (_e, id) => {
   finally { if (pending.get(id) === p) pending.delete(id); }
 });
 
-// ---------- New task window ----------
+// ---------- New task / Edit task window ----------
 
 // Projects offered in the window; the page gets each one's name and a key
 // (its place in this list), and main turns the key back into the page id.
 let projects = [];
+let editing = null; // the task open in Edit task: { id, url, project, hasMoreProjects }
 
-function openNewTask(context) {
-  if (newTask) { newTask.focus(); return; }
+// target: { context } for a new task, or { id } to edit one.
+function openTaskWindow(target) {
+  newTask?.destroy(); // one at a time: a new click replaces it
+  editing = null;
   newTask = new BrowserWindow({
-    width: 440, height: 560, resizable: false, maximizable: false, minimizable: false,
-    title: 'New task', icon: ICON, autoHideMenuBar: true, show: false,
+    width: 440, height: target.id ? 625 : 560, resizable: false, maximizable: false, minimizable: false,
+    title: target.id ? 'Edit task' : 'New task', icon: ICON, autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
-  newTask.context = ['Work', 'Personal'].includes(context) ? context : '';
-  newTask.loadFile(path.join(__dirname, 'renderer', 'task.html'));
-  newTask.once('ready-to-show', () => newTask.show());
-  newTask.on('closed', () => { newTask = null; });
+  const win = newTask;
+  win.target = target;
+  win.loadFile(path.join(__dirname, 'renderer', 'task.html'));
+  win.once('ready-to-show', () => win.show());
+  win.on('closed', () => { if (newTask === win) { newTask = null; editing = null; } });
 }
-ipcMain.on('open-new-task', (_e, context) => openNewTask(context));
+const PAGE_ID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+ipcMain.on('open-new-task', (_e, context) => openTaskWindow({ context: ['Work', 'Personal'].includes(context) ? context : '' }));
+ipcMain.on('open-edit-task', (_e, id) => { if (PAGE_ID.test(String(id))) openTaskWindow({ id: String(id) }); });
 
 ipcMain.handle('new-task-info', async () => {
-  const context = newTask?.context || '';
-  try { projects = await notion.getProjects(await store.getToken()); }
-  catch (e) { return { context, projects: [], error: e.message }; }
-  return { context, projects: projects.map((p, key) => ({ key, name: p.name, context: p.context })) };
+  const target = newTask?.target || {};
+  const token = await store.getToken();
+  try {
+    projects = await notion.getProjects(token);
+    let task = null;
+    if (target.id) {
+      const t = await notion.getTask(token, target.id);
+      editing = { id: target.id, url: t.url, project: t.project, hasMoreProjects: t.hasMoreProjects };
+      // Its project may be Done (not in the list): add it so it shows.
+      if (t.project && !projects.some((p) => p.id === t.project)) {
+        const p = await notion.getTask(token, t.project).catch(() => null);
+        projects.push({ id: t.project, name: p?.name || 'Project', context: null });
+      }
+      const key = projects.findIndex((p) => p.id === t.project);
+      const { url, project, hasMoreProjects, ...form } = t;
+      task = { ...form, project: key < 0 ? '' : String(key) };
+    }
+    return { edit: !!target.id, context: target.context || '', task,
+      projects: projects.map((p, key) => ({ key, name: p.name, context: p.context })) };
+  } catch (e) { return { edit: !!target.id, context: target.context || '', projects: [], error: e.message, failed: !!target.id }; }
 });
 
-ipcMain.handle('create-task', async (_e, t) => {
+// Edit task: open the page in Notion (the button in the window).
+ipcMain.on('open-task-in-notion', () => {
+  if (!editing?.url || !/^https:\/\/(www\.|app\.)?notion\.(so|com)\//.test(editing.url)) return;
+  const hasApp = !!app.getApplicationNameForProtocol('notion://');
+  shell.openExternal(hasApp ? editing.url.replace(/^https:/, 'notion:') : editing.url);
+});
+
+// Add (new) or Save (edit).
+ipcMain.handle('save-task', async (_e, t) => {
   const name = String(t?.name || '').trim().slice(0, 2000);
   if (!name) return { ok: false, message: 'Give the task a name.' };
   const pick = (v, allowed) => (allowed.includes(v) ? v : null);
   const day = /^\d{4}-\d{2}-\d{2}$/.test(t.due || '') ? t.due : null;
   const time = day && /^\d{2}:\d{2}$/.test(t.time || '') ? t.time : null;
+  const project = t.project === '' || t.project == null ? null : projects[Number(t.project)]?.id || null;
+  const fields = {
+    name,
+    due: day && time ? `${day}T${time}` : day,
+    context: pick(t.context, ['Work', 'Personal']),
+    priority: pick(t.priority, ['High', 'Medium', 'Low']),
+    done: pick(t.done, ['Not started', 'In progress', 'Done']),
+    status: pick(t.status, ['Inbox', 'To do', 'Doing', 'Done']),
+    project,
+    notes: String(t.notes || '').trim().slice(0, 2000),
+  };
   try {
-    const task = await notion.createTask(await store.getToken(), {
-      name,
-      due: day && time ? `${day}T${time}` : day,
-      context: pick(t.context, ['Work', 'Personal']),
-      priority: pick(t.priority, ['High', 'Medium', 'Low']),
-      done: pick(t.done, ['Not started', 'In progress', 'Done']),
-      status: pick(t.status, ['Inbox', 'To do', 'Doing', 'Done']),
-      project: t.project === '' || t.project == null ? null : projects[Number(t.project)]?.id || null,
-      notes: String(t.notes || '').trim().slice(0, 2000),
-    });
-    newTask?.close();
-    if (t.done !== 'Done') send('task-added', task); // the widget lists tasks not Done only
+    const token = await store.getToken();
+    if (editing) {
+      await notion.updateTask(token, editing.id, fields, editing.hasMoreProjects && project === editing.project);
+      newTask?.close();
+      refresh(); // its place, date or Done may have changed
+    } else {
+      const task = await notion.createTask(token, fields);
+      newTask?.close();
+      if (fields.done !== 'Done') send('task-added', task); // the widget lists tasks not Done only
+    }
     return { ok: true };
   } catch (e) { return { ok: false, message: e.message }; }
 });

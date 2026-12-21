@@ -26,6 +26,7 @@ Your Notion connection must have access to the **Tasks** and **Accounts** databa
 - **All · Tasks · Debts** switch the list. The widget remembers the last one.
 - **Both · Work · Personal** (on the **Tasks** tab) filter the tasks by their Notion **Context**. Tasks without a Context only show under **Both**. The **All** tab always shows every task.
 - **＋** opens a **New task** window with your Tasks database's properties: name, **Context** (starts on the Work / Personal filter you have on in the Tasks tab), **Done** (Not started), **Due** (**Today**, **Tomorrow** or pick a date, plus an optional time), **Priority**, **Project** (your projects that aren't Done, for the chosen context), **Status** (Inbox) and **Notes**. **Add** creates it in Notion and it shows in the widget straight away.
+- Click a task to edit it in the same window (**Edit task**, **Save**); **Open in Notion** at the top opens the page instead. Debts still open in Notion.
 - Click the round button next to a task to mark it done. You have 7 seconds to click **Undo**.
 - Click a name to open it in Notion (in the app if it's installed, otherwise in the browser).
 - **↻** refreshes now. The widget also refreshes every 5 minutes and when the PC wakes up.

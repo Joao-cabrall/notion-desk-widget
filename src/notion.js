@@ -97,21 +97,57 @@ async function getProjects(token) {
   return pages.map((p) => ({ id: p.id, name: title(p.properties.Name), context: p.properties.Context?.select?.name || null }));
 }
 
-// New task. Only name is required; Done and Status default to Not started and
-// Inbox. due: "yyyy-mm-dd" or "yyyy-mm-ddThh:mm" (local time).
-async function createTask(token, { name, due, context, priority, notes, done, status, project }) {
-  const properties = { Name: { title: [{ text: { content: name } }] } };
-  if (due) properties.Due = { date: due.length > 10
+// The Tasks properties for a form: { name, due, context, priority, notes,
+// done, status, project }. due: "yyyy-mm-dd" or "yyyy-mm-ddThh:mm" (local
+// time). clear: also send empty values (editing), so a cleared field clears.
+function taskProperties({ name, due, context, priority, notes, done, status, project }, clear) {
+  const p = { Name: { title: [{ text: { content: name } }] } };
+  if (due) p.Due = { date: due.length > 10
     ? { start: `${due}:00`, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }
     : { start: due } };
-  if (context) properties.Context = { select: { name: context } };
-  if (priority) properties.Priority = { select: { name: priority } };
-  if (notes) properties.Notes = { rich_text: [{ text: { content: notes } }] };
-  properties.Done = { status: { name: done || 'Not started' } };
-  properties.Status = { status: { name: status || 'Inbox' } };
-  if (project) properties.Project = { relation: [{ id: project }] };
-  const page = await call(token, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: TASKS_DS }, properties });
+  else if (clear) p.Due = { date: null };
+  if (context || clear) p.Context = { select: context ? { name: context } : null };
+  if (priority || clear) p.Priority = { select: priority ? { name: priority } : null };
+  if (notes || clear) p.Notes = { rich_text: notes ? [{ text: { content: notes } }] : [] };
+  p.Done = { status: { name: done || 'Not started' } };
+  p.Status = { status: { name: status || 'Inbox' } };
+  if (project || clear) p.Project = { relation: project ? [{ id: project }] : [] };
+  return p;
+}
+
+// New task. Only name is required; Done and Status default to Not started and Inbox.
+async function createTask(token, fields) {
+  const page = await call(token, 'POST', '/pages', { parent: { type: 'data_source_id', data_source_id: TASKS_DS }, properties: taskProperties(fields, false) });
   return toTask(page);
+}
+
+// One task, for the Edit task window. due comes back as local "yyyy-mm-dd" or
+// "yyyy-mm-ddThh:mm"; project as the related page's id (the first one).
+async function getTask(token, id) {
+  const p = await call(token, 'GET', `/pages/${id}`);
+  const P = p.properties;
+  let due = P.Due?.date?.start || '';
+  if (due.length > 10) { const d = new Date(due); due = isNaN(d) ? due.slice(0, 16) : new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); }
+  return {
+    url: p.url,
+    name: title(P.Name) === 'Untitled' ? '' : title(P.Name),
+    context: P.Context?.select?.name || '',
+    done: P.Done?.status?.name || 'Not started',
+    due,
+    priority: P.Priority?.select?.name || '',
+    project: P.Project?.relation?.[0]?.id || '',
+    status: P.Status?.status?.name || 'Inbox',
+    notes: (P.Notes?.rich_text || []).map((t) => t.plain_text).join(''),
+    hasMoreProjects: (P.Project?.relation || []).length > 1,
+  };
+}
+
+// Save the Edit task window. (A task with several projects keeps them unless
+// the project was changed.)
+async function updateTask(token, id, fields, keepProjects) {
+  const properties = taskProperties(fields, true);
+  if (keepProjects) delete properties.Project;
+  return toTask(await call(token, 'PATCH', `/pages/${id}`, { properties }));
 }
 
 async function getDebts(token) {
@@ -152,4 +188,4 @@ const reopenTask = (token, id, status) =>
 // Cheap call to check a token is valid (returns the integration's bot user).
 const checkToken = (token) => call(token, 'GET', '/users/me');
 
-module.exports = { getTasks, getDebts, getProjects, createTask, completeTask, reopenTask, checkToken, NotionError };
+module.exports = { getTasks, getDebts, getProjects, createTask, getTask, updateTask, completeTask, reopenTask, checkToken, NotionError };

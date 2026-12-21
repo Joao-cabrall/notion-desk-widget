@@ -8,13 +8,15 @@
 </head>
 <body class="sheet">
   <form id="f" autocomplete="off">
-    <!-- Top bar, like the calendar's New event sheet: Cancel · New task · Add -->
+    <!-- Top bar, like the calendar's New event sheet: Cancel · New task · Add
+         (Edit task · Save when a task was clicked) -->
     <header class="bar">
       <button type="button" id="cancel" class="btn plain">Cancel</button>
-      <strong>New task</strong>
+      <strong id="heading">New task</strong>
       <button type="submit" id="add" class="btn main">Add</button>
     </header>
     <p id="msg" class="msg"></p>
+    <button type="button" id="open" class="btn wide" hidden>Open in Notion</button>
 
     <div class="group">
       <input id="name" type="text" class="title" placeholder="New task" maxlength="2000" spellcheck="false" autofocus>
