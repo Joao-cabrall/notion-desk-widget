@@ -297,7 +297,8 @@ function openTaskWindow(target) {
   newTask?.destroy(); // one at a time: a new click replaces it
   editing = null;
   newTask = new BrowserWindow({
-    width: 440, height: target.id ? 625 : 560, resizable: false, maximizable: false, minimizable: false,
+    width: 490, // the Due row (Today, Tomorrow, date, time) fits on one line
+    height: target.id ? 625 : 560, resizable: false, maximizable: false, minimizable: false,
     title: target.id ? 'Edit task' : 'New task', icon: ICON, autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });

@@ -56,3 +56,17 @@ npm run dist         # build the installer into dist\
 If `npm run dist` fails with `!include: could not open file`, the project folder's path is too long for the NSIS compiler (over 260 characters). Copy the project to a short folder such as `C:\dev\widget` and build there.
 
 `scripts\test-queries.ps1` checks the two Notion queries and prints the counts. It asks for the token and doesn't save it.
+
+### Checks before a release
+
+Two scripts check the problems found so far. They look and never add, tick or change tasks.
+
+```powershell
+npx electron . --remote-debugging-port=9334
+node scripts\ui-check.js
+powershell -File scripts\hotkey-check.ps1 -Title 'Notion Desk Widget' -Key N
+```
+
+- `ui-check.js` checks that tasks and debts load, the text is crisp, and the tabs and filters work. It checks the New/Edit task window (projects, pt-PT dates, visible hairlines, nothing cut off, Open in Notion in view), and the blur over apps and your own look back on the desktop. Pass a folder to save screenshots.
+  - While the installed widget is running, start the dev copy with its own `--user-data-dir=<folder>` and give the same option to `ui-check.js`.
+- `hotkey-check.ps1` presses the shortcut in quick bursts and checks that exactly one widget is on screen, in the right place. Run it with the PC unlocked.
